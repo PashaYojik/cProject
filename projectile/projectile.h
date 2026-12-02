@@ -7,19 +7,13 @@ typedef struct Projectile Projectile;
 
 typedef enum
 {
+    BOUNCE,
     LASER,
     MISSILE,
     BOMB,
+    BOMB_SPLASH,
     RADIANT,
 } Type;
-
-typedef enum
-{
-    DESTROY,
-    BOUNCE,
-    PIERCE,
-    EXPLODE
-} CollisionType;
 
 struct Projectile
 {
@@ -31,14 +25,19 @@ struct Projectile
 
     int lifetime;
 
-    CollisionType on_collision;
+    Type type;
 };
 
-static Projectile projectiles[MAX_PROJECTILES];
+extern Projectile projectiles[MAX_PROJECTILES];
 
-void render_projectiles();
+void render_projectiles(int player_x, int player_y);
 
-void update_movement(Projectile *projectile, char map[64][64], int player_x, int player_y);
+void update_movement(Projectile *projectile, char map[64][64]);
+void update_projectiles(char map[64][64]);
+
+void projectile_border_event(Projectile *projectile);
+int projectile_wall_event(Projectile *projectile);
+void time_runout_event(Projectile *projectile);
 
 void spawn_projectile(Projectile projectile);
 

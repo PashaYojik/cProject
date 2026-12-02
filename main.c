@@ -1,6 +1,11 @@
 /*
+Notes for self:
 Building on MacOS:
-clang main.c file_operations.c -o dodge \
+clang main.c file/file_operations.c projectile/projectile.c \
+projectile/projectile_movement.c projectile/projectile_event.c \
+projectile/projectile_render.c projectile/projectile_spawn.c \
+enemy/enemy.c -o dodge \
+-I. \
 -I/opt/homebrew/opt/ncurses/include \
 -L/opt/homebrew/opt/ncurses/lib \
 -lncurses
@@ -8,8 +13,10 @@ clang main.c file_operations.c -o dodge \
 
 #include <ncurses.h>
 #include <stdbool.h>
-#include "definitions.h"
-#include "file_operations.h"
+#include "constants/definitions.h"
+#include "enemy/enemy.h"
+#include "file/file_operations.h"
+#include "projectile/projectile.h"
 
 char map[64][64] = {};
 
@@ -56,6 +63,17 @@ void draw()
     init_pair(4, COLOR_YELLOW, COLOR_BLACK);  // Door
     init_pair(5, COLOR_MAGENTA, COLOR_BLACK); // Border
     init_pair(6, COLOR_WHITE, COLOR_BLACK);   // Invalid color | Instructions
+    int orange_color = COLOR_YELLOW;
+    if (COLORS > 208)
+    {
+        orange_color = 208;
+    }
+    else if (can_change_color() && COLORS > 8)
+    {
+        init_color(8, 1000, 500, 0);
+        orange_color = 8;
+    }
+    init_pair(7, orange_color, COLOR_BLACK);
 
     // Draw the map
 
@@ -97,6 +115,8 @@ void draw()
             }
         }
     }
+
+    render_projectiles(player_x, player_y);
 
     // Draw game boundaries
     attron(COLOR_PAIR(6));
@@ -186,6 +206,61 @@ void handle_input(int input)
     }
 }
 
+static void spawn_example_projectiles()
+{
+    Projectile examples[] = {
+        {.x = 6, .y = 4, .vx = 1, .vy = 0, .damage = 5, .lifetime = 160, .type = BOUNCE},
+        {.x = 6, .y = 6, .vx = 1, .vy = 0, .damage = 5, .lifetime = 120, .type = LASER},
+        {.x = 6, .y = 8, .vx = 0, .vy = 1, .damage = 10, .lifetime = 80, .type = MISSILE},
+        {.x = 10, .y = 12, .damage = 10, .lifetime = 100, .type = BOMB},
+        {.x = 12, .y = 6, .damage = 1, .lifetime = 40, .type = BOMB_SPLASH},
+        {.x = 14, .y = 14, .vx = 1, .vy = 0, .damage = 4, .lifetime = 120, .type = RADIANT},
+    };
+
+    for (size_t i = 0; i < sizeof(examples) / sizeof(examples[0]); i++)
+        spawn_projectile(examples[i]);
+}
+
+static const EnemyProjectileSpec first_volley[] = {
+    {.vx = -1, .vy = -1, .damage = 5, .lifetime = 80, .type = MISSILE},
+    {.vx = -1, .vy = 0, .damage = 5, .lifetime = 80, .type = MISSILE},
+    {.vx = 0, .vy = -1, .damage = 5, .lifetime = 80, .type = MISSILE},
+};
+
+static const EnemyProjectileSpec second_volley[] = {
+    {.vx = 1, .vy = 1, .damage = 8, .lifetime = 70, .type = BOUNCE},
+    {.vx = -1, .vy = 1, .damage = 8, .lifetime = 70, .type = BOUNCE},
+};
+
+static const EnemyProjectileSpec final_volley[] = {
+    {.vx = 0, .vy = -1, .damage = 4, .lifetime = 90, .type = MISSILE},
+    {.vx = 1, .vy = 0, .damage = 4, .lifetime = 90, .type = MISSILE},
+    {.vx = 0, .vy = 1, .damage = 4, .lifetime = 90, .type = MISSILE},
+    {.vx = -1, .vy = 0, .damage = 4, .lifetime = 90, .type = MISSILE},
+};
+
+static const EnemyPatternStep example_pattern_steps[] = {
+    {.projectiles = first_volley, .projectile_count = 3, .wait_frames = 20},
+    {.projectiles = second_volley, .projectile_count = 2, .wait_frames = 30},
+    {.projectiles = final_volley, .projectile_count = 4, .wait_frames = 50},
+};
+
+static const EnemyPattern example_pattern = {
+    .steps = example_pattern_steps,
+    .step_count = sizeof(example_pattern_steps) / sizeof(example_pattern_steps[0]),
+};
+
+static int spawn_example_enemy()
+{
+    Enemy enemy = {
+        .x = 24,
+        .y = 15,
+        .pattern = &example_pattern,
+    };
+
+    return spawn_enemy(enemy, map);
+}
+
 // Game loop and setup
 int main()
 {
@@ -201,6 +276,12 @@ int main()
 
     // Fill with spaces and throw in some walls for testing purposes
     fake_map(map);
+    if (!spawn_example_enemy())
+    {
+        endwin();
+        return 1;
+    }
+    spawn_example_projectiles();
 
     // Game cycle
     while (running)
@@ -210,6 +291,8 @@ int main()
         // Handle inputs
         handle_input(input);
 
+        update_enemies();
+        update_projectiles(map);
         draw();
         napms(50);
     }
